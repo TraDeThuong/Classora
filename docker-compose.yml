@@ -1,0 +1,22 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: classora-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: classora
+      POSTGRES_PASSWORD: classora
+      POSTGRES_DB: classora
+    ports:
+      - "5432:5432"
+    volumes:
+      - classora-pgdata:/var/lib/postgresql/data
+      - ./docker/init-test-db.sql:/docker-entrypoint-initdb.d/init-test-db.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U classora -d classora"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  classora-pgdata:

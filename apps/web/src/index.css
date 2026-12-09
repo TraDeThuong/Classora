@@ -1,0 +1,226 @@
+@import "tailwindcss";
+@import "@fontsource/plus-jakarta-sans";
+
+@import "@fontsource/plus-jakarta-sans/400.css";
+@import "@fontsource/plus-jakarta-sans/500.css";
+@import "@fontsource/plus-jakarta-sans/600.css";
+@import "@fontsource/plus-jakarta-sans/700.css";
+@import "@fontsource/plus-jakarta-sans/800.css";
+
+/* Tailwind v4 theme tokens */
+@theme {
+
+  --font-sans: "Plus Jakarta Sans", sans-serif;
+
+  /* Palette "Meadow" — tối giản, kem + xanh rêu */
+  --color-cream: #f4f2e8;   /* nền sáng / chữ trên nền tối */
+  --color-sage: #c7dfa7;    /* fill nhẹ, điểm sáng */
+  --color-leaf: #a2ca6c;    /* accent */
+  --color-moss: #3c5718;    /* nút chính, nhấn mạnh trên nền sáng */
+  --color-forest: #172414;  /* chữ chính, nền tối */
+
+  /* Brand tokens (giữ tên cũ để toàn app tự đổi màu) */
+  --color-brand-50: #f4f2e8;
+  --color-brand-100: #c7dfa7;
+  --color-brand-200: #3c5718;
+  --color-brand-300: #172414;
+  --color-brand-400: #24361d;
+  --color-brand-500: #1c2b18;
+  --color-brand-600: #111a0e;
+
+  --color-grey-0: #fff;
+  --color-grey-50: #f9fafb;
+  --color-grey-100: #f3f4f6;
+  --color-grey-200: #e5e7eb;
+  --color-grey-300: #d1d5db;
+  --color-grey-400: #9ca3af;
+  --color-grey-500: #6b7280;
+  --color-grey-600: #4b5563;
+  --color-grey-700: #374151;
+  --color-grey-800: #1f2937;
+  --color-grey-900: #111827;
+
+  --color-blue-100: #e0f2fe;
+  --color-blue-700: #0369a1;
+
+  --color-green-100: #dcfce7;
+  --color-green-700: #15803d;
+
+  --color-yellow-100: #fef9c3;
+  --color-yellow-700: #a16207;
+
+  --color-silver-100: #e5e7eb;
+  --color-silver-700: #374151;
+
+  --color-indigo-100: #e0e7ff;
+  --color-indigo-700: #4338ca;
+
+  --color-red-100: #fee2e2;
+  --color-red-700: #b91c1c;
+  --color-red-800: #991b1b;
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.04);
+  --shadow-md: 0px 0.6rem 2.4rem rgba(0, 0, 0, 0.06);
+  --shadow-lg: 0 2.4rem 3.2rem rgba(0, 0, 0, 0.12);
+
+  /* Dashboard motion */
+  --animate-rise: rise 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-pulse-ring: pulse-ring 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+
+  @keyframes rise {
+    from { opacity: 0; transform: translateY(1rem); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  @keyframes pulse-ring {
+    0%   { box-shadow: 0 0 0 0 rgba(162, 202, 108, 0.6); }
+    70%  { box-shadow: 0 0 0 0.8rem rgba(162, 202, 108, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(162, 202, 108, 0); }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-rise,
+  .animate-pulse-ring {
+    animation: none !important;
+  }
+}
+
+:root {
+  /* nền sáng (khu vực học sinh) */
+  --gradient-brand-50: linear-gradient(180deg, #f4f2e8, #ecead9);
+
+  /* vùng nội dung chính */
+  --gradient-brand-100: linear-gradient(180deg, #1e2f1a 0%, #1a2916 100%);
+
+  /* card nổi bật */
+  --gradient-brand-200: linear-gradient(160deg, #3c5718 0%, #2c4112 100%);
+
+  /* nền toàn trang */
+  --gradient-brand-300: #172414;
+
+  --gradient-brand-400: linear-gradient(180deg, #1c2b18, #172414);
+}
+
+.bg-gradient-brand-50 { background: var(--gradient-brand-50); }
+.bg-gradient-brand-100 { background: var(--gradient-brand-100); }
+.bg-gradient-brand-200 { background: var(--gradient-brand-200); }
+.bg-gradient-brand-300 { background: var(--gradient-brand-300); }
+.bg-gradient-brand-400 { background: var(--gradient-brand-400); }
+
+.bg-gradient-brand-300 { background-attachment: fixed; }
+
+/* Glass: mọi lớp backdrop-blur đều được tăng bão hoà để màu nền phía sau "sáng" lên qua kính */
+[class*="backdrop-blur"] {
+  --tw-backdrop-saturate: saturate(120%);
+}
+
+/* viền sáng mảnh phía trên cho card kính — tạo chiều sâu nhẹ */
+[class*="backdrop-blur-xl"] {
+  --tw-inset-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.08);
+}
+
+/* thanh cuộn mảnh, hợp nền tối */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(162, 202, 108, 0.35) transparent;
+}
+
+::selection {
+  background: rgba(162, 202, 108, 0.4);
+}
+
+/* Normal CSS variables */
+:root {
+  --backdrop-color: rgba(255, 255, 255, 0.1);
+  --image-grayscale: 0;
+  --image-opacity: 100%;
+}
+
+
+[data-theme="dark"] {
+  --color-grey-0: #18212f;
+  --color-grey-50: #111827;
+  --color-grey-100: #1f2937;
+  --color-grey-200: #374151;
+  --color-grey-300: #4b5563;
+  --color-grey-400: #6b7280;
+  --color-grey-500: #9ca3af;
+  --color-grey-600: #d1d5db;
+  --color-grey-700: #e5e7eb;
+  --color-grey-800: #f3f4f6;
+  --color-grey-900: #f9fafb;
+
+  --backdrop-color: rgba(0, 0, 0, 0.3);
+  --image-grayscale: 10%;
+  --image-opacity: 90%;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  transition: background-color 0.3s, border-color 0.3s;
+}
+
+html {
+  font-size: 62.5%;
+}
+
+body {
+  font-family: var(--font-sans);
+  transition: color 0.3s, background-color 0.3s;
+  min-height: 100vh;
+  line-height: 1.5;
+  font-size: 1.6rem;
+}
+
+/* Reset trong @layer base để class Tailwind (text-*, ...) ghi đè được */
+@layer base {
+input,
+button,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+
+*:disabled {
+  cursor: not-allowed;
+}
+
+
+button:has(svg) {
+  line-height: 0;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+ul {
+  list-style: none;
+}
+
+p,
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  overflow-wrap: break-word;
+  hyphens: auto;
+}
+}
+
+img {
+  max-width: 100%;
+  filter: grayscale(var(--image-grayscale)) opacity(var(--image-opacity));
+}

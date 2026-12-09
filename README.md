@@ -1,83 +1,231 @@
 # Classora - Teacher & Student Portal
 
-Classora là ứng dụng web quản lý lớp học dành cho giáo viên và học sinh. Ứng dụng hỗ trợ giáo viên quản lý lớp, học sinh, lịch học, bài tập và kết quả nộp bài; học sinh có thể tham gia lớp bằng mã lớp, xem lịch học, làm bài tập, nộp câu trả lời và xem điểm/feedback.
+Classora là ứng dụng web quản lý lớp học dành cho giáo viên và học sinh. Giáo viên quản lý lớp, học sinh, lịch học, bài tập và chấm điểm. Học sinh tham gia lớp bằng mã lớp, xem lịch học, làm bài, nộp bài và xem điểm/feedback.
 
-Production URL: https://classora-xva.vercel.app
+> **Đã chuyển khỏi Supabase.** Dự án giờ có backend riêng (Hono + PostgreSQL + Better Auth). Xem [Kiến trúc](#kien-truc).
 
-## Mục Lục
+## Mục lục
 
-- [Hướng dẫn chạy dự án](#huong-dan-chay-du-an)
-- [Tổng quan](#tong-quan)
-- [Tính năng chính](#tinh-nang-chinh)
-- [Công nghệ sử dụng](#cong-nghe-su-dung)
-- [Cấu trúc dự án](#cau-truc-du-an)
-- [Routes](#routes)
-- [Luồng nghiệp vụ](#luong-nghiep-vu)
-- [Supabase và dữ liệu](#supabase-va-du-lieu)
-- [Cài đặt local](#cai-dat-local)
+- [Chạy dự án trên máy (local)](#chay-du-an-tren-may-local)
+- [Tài khoản demo](#tai-khoan-demo)
+- [Kiến trúc](#kien-truc)
+- [Cấu trúc thư mục](#cau-truc-thu-muc)
 - [Scripts](#scripts)
-- [Kiểm thử thủ công](#kiem-thu-thu-cong)
-- [Deploy](#deploy)
+- [Biến môi trường](#bien-moi-truong)
+- [API](#api)
+- [Bảo mật và phân quyền](#bao-mat-va-phan-quyen)
+- [Test](#test)
+- [Đăng nhập Google (tuỳ chọn)](#dang-nhap-google-tuy-chon)
+- [Deploy lên Vercel](#deploy-len-vercel)
 - [Troubleshooting](#troubleshooting)
+- [Tính năng chính](#tinh-nang-chinh)
+- [Routes (frontend)](#routes-frontend)
 
-## Hướng Dẫn Chạy Dự Án
+## Chạy dự án trên máy (local)
 
-### 1. Cài dependencies
+### Yêu cầu
+
+- Node.js 22 trở lên (đã dùng Node 24).
+- Docker Desktop (để chạy PostgreSQL).
+
+### Các bước
 
 ```bash
+# 1. Cài dependencies cho cả monorepo
 npm install
-```
 
-### 2. Tạo file môi trường
+# 2. Tạo file môi trường cho API
+cp apps/api/.env.example apps/api/.env
+#    rồi đặt BETTER_AUTH_SECRET:  openssl rand -base64 32
 
-Tạo file `.env.local` ở thư mục root:
+# 3. Bật Postgres, tạo bảng và dữ liệu mẫu
+npm run setup        # = db:up + db:migrate + db:seed
 
-```bash
-VITE_SUPABASE_URL=https://<your-project>.supabase.co
-VITE_SUPABASE_ANON_KEY=<public-anon-key>
-```
-
-### 3. Chạy development server
-
-```bash
+# 4. Chạy web + API cùng lúc
 npm run dev
 ```
 
-Mở trình duyệt tại:
+Mở http://localhost:5173
 
-```text
-http://localhost:5173
+- Web (Vite) chạy cổng **5173**, API (Hono) chạy cổng **8787**.
+- Vite proxy mọi request `/api/*` sang API, nên trình duyệt chỉ thấy một domain. Cookie đăng nhập vì vậy hoạt động giống hệt khi lên Vercel.
+
+## Tài khoản demo
+
+Tất cả dùng mật khẩu **`Password123!`** (tạo bởi `npm run db:seed`).
+
+| Vai trò | Email | Ghi chú |
+| --- | --- | --- |
+| Giáo viên | `teacher@classora.dev` | 3 lớp, 4 bài tập, lịch tuần này |
+| Giáo viên 2 | `teacher2@classora.dev` | Lớp riêng, dùng để kiểm tra không thấy dữ liệu của nhau |
+| Học sinh | `student1@classora.dev` … `student6@classora.dev` | Đã có bài nộp, điểm, lịch |
+
+Mã lớp được in ra cuối lệnh seed. Muốn làm lại từ đầu: `npm run db:reset`.
+
+## Kiến trúc
+
+```
+Trình duyệt ──► /            React SPA (apps/web, Vite)
+           └──► /api/*       Hono API (apps/api)
+                  ├─ /api/auth/*     Better Auth: email/mật khẩu, Google, session cookie
+                  ├─ /api/account/*  Chọn vai trò (teacher/student) sau khi đăng ký
+                  ├─ /api/teacher/*  Chỉ giáo viên, mọi truy vấn lọc theo teacher_id
+                  └─ /api/student/*  Chỉ học sinh, chỉ lớp mình đang học
+                          │
+                          ▼
+                    PostgreSQL (Docker khi dev, Neon khi production) qua Drizzle ORM
+                    Ảnh: Cloudinary (hoặc thư mục local khi dev)
 ```
 
-### 4. Build production
+| Phần | Công nghệ |
+| --- | --- |
+| Frontend | React 19, TypeScript, Vite, Tailwind CSS 4, React Query, React Router 7, React Hook Form |
+| API | Hono 4 chạy trên Node |
+| Database | PostgreSQL 17 + Drizzle ORM + drizzle-kit migrations |
+| Auth | Better Auth (session lưu cookie httpOnly) |
+| Validation | Zod, dùng chung cho web và API (`packages/shared`) |
+| Upload ảnh | Cloudinary, hoặc thư mục `apps/api/uploads` khi chạy local |
+| Test | Vitest, chạy với một database test riêng |
+
+### Vai trò tài khoản
+
+Mỗi tài khoản chỉ có **một** vai trò: `teacher` hoặc `student` (cột `auth_users.role`). Vai trò được gán bởi `POST /api/account/claim-role` ngay sau khi đăng ký, đăng nhập Google, hoặc lần đầu đăng nhập vào một portal. Sau đó không đổi được. Tài khoản giáo viên vì vậy không vào được cổng học sinh và ngược lại.
+
+## Cấu trúc thư mục
+
+```
+apps/
+  web/                 React SPA (code frontend cũ, giữ nguyên cấu trúc)
+    src/services/      Gọi API; tên hàm giống thời Supabase nên hooks/components không đổi
+    src/services/apiClient.ts   fetch wrapper + Better Auth client
+  api/
+    src/app.ts         Ghép route, middleware, xử lý lỗi
+    src/server.ts      Chạy API trên Node (dev)
+    src/auth.ts        Cấu hình Better Auth
+    src/db/schema.ts   Toàn bộ bảng (Drizzle)
+    src/db/seed.ts     Dữ liệu demo
+    src/routes/        account, teacher/*, student
+    src/middleware/    requireTeacher / requireStudent (thay cho RLS)
+    drizzle/           File migration SQL (commit vào git)
+    test/              Test phân quyền
+packages/
+  shared/              Type, hằng số, schema Zod dùng chung
+api/index.ts           Entry cho Vercel Function
+docker-compose.yml     Postgres local (+ database classora_test cho test)
+```
+
+## Scripts
+
+Chạy ở thư mục gốc:
+
+| Lệnh | Việc làm |
+| --- | --- |
+| `npm run dev` | Chạy API (8787) và web (5173) cùng lúc |
+| `npm run setup` | Bật Postgres, migrate, seed |
+| `npm run db:up` / `db:down` | Bật / tắt container Postgres |
+| `npm run db:generate` | Tạo migration mới sau khi sửa `apps/api/src/db/schema.ts` |
+| `npm run db:migrate` | Áp migration |
+| `npm run db:seed` | Xoá dữ liệu và tạo lại dữ liệu demo (chỉ chạy với DB local) |
+| `npm run db:reset` | Xoá sạch schema, migrate, seed |
+| `npm test` | Chạy test API |
+| `npm run typecheck` | Kiểm tra type cho cả 3 package |
+| `npm run lint` | ESLint cho web |
+| `npm run build` | Build web ra `apps/web/dist` |
+
+## Biến môi trường
+
+File `apps/api/.env` (xem `apps/api/.env.example`). Frontend **không cần** biến môi trường nào.
+
+| Biến | Bắt buộc | Mô tả |
+| --- | --- | --- |
+| `DATABASE_URL` | Có | Postgres. Local: `postgres://classora:classora@localhost:5432/classora` |
+| `BETTER_AUTH_SECRET` | Có | Chuỗi ngẫu nhiên tối thiểu 32 ký tự (`openssl rand -base64 32`) |
+| `BETTER_AUTH_URL` | Có | URL trình duyệt dùng. Local: `http://localhost:5173` |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Không | Bật đăng nhập Google |
+| `CLOUDINARY_URL` | Local: không. Vercel: **có** | `cloudinary://<key>:<secret>@<cloud_name>` |
+| `PORT` | Không | Cổng API khi dev, mặc định 8787 |
+
+## API
+
+Mọi endpoint trả JSON; lỗi có dạng `{ "error": "thông báo" }`.
+
+| Nhóm | Endpoint |
+| --- | --- |
+| Auth | `/api/auth/*` (Better Auth: `sign-up/email`, `sign-in/email`, `sign-in/social`, `sign-out`, `get-session`…) |
+| Tài khoản | `POST /api/account/claim-role`, `GET /api/account/config` |
+| Giáo viên | `GET /api/teacher/me`, `PATCH /profile`, `GET/POST /classes`, `GET/PATCH /classes/:id`, `PATCH /classes/:id/status`, `GET/POST /classes/:id/students`, `GET /classes/:id/student-search?email=`, `DELETE /class-students/:id`, `GET /students`, `GET/POST /assignments` (`?classId=`), `GET/PUT/DELETE /assignments/:id`, `PATCH /assignments/:id/status`, `GET /assignments/:id/results`, `PATCH /results/:id/grade`, `GET /results`, `GET/POST /schedules` (`?date=`, `?from=&to=`), `DELETE /schedules/:id`, `PATCH /schedules/:id/status`, `POST /schedules/:id/reschedule`, `GET /activity` |
+| Lịch cố định | `GET /api/teacher/classes/:id/schedule-rules`, `POST /schedule-rules`, `PATCH/DELETE /schedule-rules/:id` |
+| Điểm danh | `GET/PUT /api/teacher/schedules/:id/attendance`, `GET /classes/:id/attendance?month=YYYY-MM` |
+| Học phí | `PATCH /api/teacher/classes/:id/billing`, `PATCH /classes/:classId/students/:studentId/fee`, `GET /invoices/preview?class_id=&period=`, `POST /invoices/generate`, `GET /invoices` (`?period=&status=&class_id=`), `GET/PATCH /invoices/:id`, `POST /invoices/:id/void`, `POST /invoices/:id/payments`, `DELETE /payments/:id`, `GET /revenue?year=` |
+| Học sinh | `GET /api/student/me`, `PATCH /profile`, `GET /classes`, `POST /classes/join`, `GET /assignments`, `GET /assignments/:id`, `POST /assignments/:id/submit`, `GET /results`, `GET /schedules` (kèm điểm danh của chính mình), `GET /invoices` |
+
+## Bảo mật và phân quyền
+
+Thời Supabase, frontend truy vấn thẳng database và mọi quyền dựa vào RLS. Giờ mọi quyền được kiểm tra trên server:
+
+- Mọi route giáo viên lọc theo `teacher_id` của người đang đăng nhập. Truy cập lớp, bài tập hay lịch của giáo viên khác trả về **404**, để không lộ là bản ghi đó có tồn tại.
+- Học sinh chỉ thấy bài tập **đã publish**, **đã tới giờ publish** và thuộc lớp mình đang học.
+- **Đáp án trắc nghiệm (`correctAnswer`) không bao giờ được gửi xuống học sinh.** Trước đây nó nằm trong network response.
+- Hạn nộp, trạng thái `late`, chặn nộp lại bài đã chấm: đều kiểm tra trên server.
+- Câu trắc nghiệm được **chấm tự động trên server** (`answers[].score`); điểm client gửi lên bị bỏ qua.
+- Giới hạn `max_students` được kiểm tra trong transaction có khoá dòng, áp dụng cả khi giáo viên thêm và khi học sinh tự vào lớp bằng mã.
+- Ảnh upload được kiểm tra bằng magic bytes (PNG/JPG/GIF/WebP), tối đa 4 MB.
+- Điểm chấm không được vượt `total_score`.
+
+## Test
 
 ```bash
-npm run build
+npm run db:up   # nếu Postgres chưa chạy
+npm test
 ```
 
-### 5. Preview production build
+Test chạy trên database `classora_test` (tạo tự động bởi `docker/init-test-db.sql`), không đụng tới dữ liệu dev. Có 19 test, bao gồm:
 
-```bash
-npm run preview
-```
+- Giáo viên A không đọc, sửa, xoá hay chấm điểm được dữ liệu của giáo viên B.
+- Học sinh không nhận được đáp án, không thấy bài nháp hoặc bài chưa tới giờ publish, không nộp được bài của lớp khác.
+- Chặn nộp bài sau hạn, đánh dấu `late`, không cho nộp lại bài đã chấm, chấm trắc nghiệm trên server.
+- Vào lớp bằng mã: không vào trùng, không vào lớp đã đầy hoặc đã lưu trữ.
+- Một tài khoản chỉ có một vai trò. Upload chặn file giả ảnh và path traversal.
 
-Lưu ý: để dùng đầy đủ tính năng auth, database, upload ảnh, join class và nộp bài, Supabase project cần được cấu hình đúng theo phần [Supabase và dữ liệu](#supabase-va-du-lieu).
+> **Lưu ý khi đã có volume Postgres từ trước:** script tạo `classora_test` chỉ chạy lần đầu volume được tạo. Nếu thiếu, tạo bằng tay:
+> `docker exec classora-postgres psql -U classora -c "CREATE DATABASE classora_test"`
 
-## Tổng Quan
+## Đăng nhập Google (tuỳ chọn)
 
-Classora là một Single Page Application được xây dựng bằng React, TypeScript và Vite. Backend hiện dùng Supabase cho:
+1. Vào Google Cloud Console → APIs & Services → Credentials → tạo **OAuth client ID** (loại Web application).
+2. **Authorized redirect URI**: `http://localhost:5173/api/auth/callback/google` (khi deploy, thêm `https://<domain>/api/auth/callback/google`).
+3. Điền `GOOGLE_CLIENT_ID` và `GOOGLE_CLIENT_SECRET` vào `apps/api/.env`, rồi khởi động lại `npm run dev`.
 
-- Authentication bằng email/password và Google OAuth.
-- Postgres database cho teachers, students, classes, assignments, results, calendars.
-- Row Level Security để tách quyền giữa giáo viên và học sinh.
-- Storage bucket `thumbnails` để upload ảnh lớp học.
+Khi chưa cấu hình, bấm nút Google sẽ hiện thông báo hướng dẫn thay vì lỗi. Người dùng đăng nhập Google **không phải đặt thêm mật khẩu**. Nếu email trùng tài khoản email/mật khẩu sẵn có, hai cách đăng nhập được gộp vào một tài khoản.
 
-Ứng dụng có 2 portal chính:
+## Deploy lên Vercel
 
-- Teacher portal: quản lý lớp học, học sinh, lịch, bài tập, chấm điểm.
-- Student portal: tham gia lớp, xem lịch, xem bài tập, nộp bài, xem kết quả.
+> Phần này đã có cấu hình nhưng **chưa được deploy thử**. Hãy kiểm tra kỹ ở lần deploy đầu tiên.
 
-## Tính Năng Chính
+1. Tạo database trên [Neon](https://neon.tech), lấy **pooled connection string**.
+2. Tạo tài khoản [Cloudinary](https://cloudinary.com), lấy `CLOUDINARY_URL`.
+3. Import repo vào Vercel, **Root Directory để trống** (thư mục gốc repo). `vercel.json` đã khai báo build command và output.
+4. Thêm Environment Variables: `DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL=https://<domain>`, `CLOUDINARY_URL`, và Google nếu dùng.
+5. Chạy migration vào Neon từ máy bạn (một lần, và sau mỗi lần thêm migration):
+   ```bash
+   DATABASE_URL="<neon-url>" npm run db:migrate -w @classora/api
+   ```
+6. Deploy. Web được serve tĩnh, còn `/api/*` chạy trong Vercel Function `api/index.ts`, cùng domain nên cookie không bị chặn.
+
+## Troubleshooting
+
+| Lỗi | Cách xử lý |
+| --- | --- |
+| `Invalid environment variables` khi chạy API | Thiếu `apps/api/.env`, hoặc `BETTER_AUTH_SECRET` ngắn hơn 32 ký tự |
+| `ECONNREFUSED 5432` | Postgres chưa chạy: mở Docker Desktop rồi `npm run db:up` |
+| `Port 5173 is in use` | Tắt tiến trình đang chiếm cổng (Vite đặt `strictPort` để proxy luôn đúng) |
+| Cổng 8787 bị chiếm | Đổi `PORT` trong `apps/api/.env` **và** target proxy trong `apps/web/vite.config.ts` |
+| Đăng nhập xong vẫn bị đá về trang login | Kiểm tra `BETTER_AUTH_URL` khớp đúng URL bạn mở trên trình duyệt |
+| Google báo `redirect_uri_mismatch` | Redirect URI trong Google Console phải là `<BETTER_AUTH_URL>/api/auth/callback/google` |
+| Thumbnail không hiện sau khi chuyển máy | Ảnh local nằm trong `apps/api/uploads` (không commit). Dùng Cloudinary để ảnh không phụ thuộc máy |
+| Build báo chunk > 500 kB | Chỉ là cảnh báo. Có thể tách code theo route bằng `React.lazy` |
+
+## Tính năng chính
 
 ### Authentication
 
@@ -95,7 +243,7 @@ Classora là một Single Page Application được xây dựng bằng React, Ty
 - Analytics page.
 - Quản lý classes:
   - Tạo lớp mới.
-  - Upload thumbnail lên Supabase Storage.
+  - Upload thumbnail (Cloudinary, hoặc thư mục local khi dev).
   - Sinh `class_code` tự động.
   - Xem danh sách lớp.
   - Xem chi tiết lớp.
@@ -132,6 +280,18 @@ Classora là một Single Page Application được xây dựng bằng React, Ty
 - Profile:
   - Xem/cập nhật thông tin giáo viên.
 
+### Dạy thêm: lịch cố định, điểm danh, học phí
+
+- Lịch cố định hằng tuần theo lớp (ví dụ Thứ 2, 4, 6 lúc 18:00). Các buổi học được sinh tự động đến ngày kết thúc lớp.
+- Sửa hoặc xoá lịch cố định chỉ ảnh hưởng các buổi trong tương lai chưa điểm danh. Buổi đã qua được giữ nguyên.
+- Dời buổi (học bù): buổi gốc chuyển thành `cancelled`, buổi mới trỏ về buổi gốc.
+- Điểm danh từng buổi: `present`, `late`, `excused`, `absent`, kèm nhận xét cho từng học sinh và nội dung buổi học. Có bảng điểm danh theo tháng cho từng lớp.
+- Học phí theo buổi (số buổi có mặt hoặc đi trễ × đơn giá, có thể tính cả buổi vắng không phép) hoặc theo tháng. Có thể đặt học phí riêng cho từng học sinh.
+- Tạo hoá đơn theo tháng (xem trước trước khi lưu). Hoá đơn đã đóng một phần hoặc đã đóng đủ không bao giờ bị ghi đè.
+- Ghi nhận thanh toán từng phần, giảm giá, huỷ hoá đơn, xem tổng phải thu và đã thu theo tháng.
+- Mã VietQR (img.vietqr.io) từ tài khoản ngân hàng khai báo trong Profile. Có nút sao chép tin nhắn nhắc học phí để gửi phụ huynh.
+- Học sinh xem điểm danh, nhận xét và hoá đơn của mình, quét QR để chuyển khoản.
+
 ### Student Portal
 
 - Dashboard học sinh.
@@ -151,74 +311,8 @@ Classora là một Single Page Application được xây dựng bằng React, Ty
 - Xem results, score và feedback.
 - Cập nhật profile học sinh.
 
-## Công Nghệ Sử Dụng
 
-- React 19
-- TypeScript
-- Vite
-- React Router DOM
-- TanStack Query
-- Supabase JavaScript SDK
-- Tailwind CSS
-- React Hook Form
-- React Hot Toast
-- React Error Boundary
-- React Icons
-- Nano ID
-- Plus Jakarta Sans font
-
-## Cấu Trúc Dự Án
-
-```text
-.
-├── public/                       # Static assets
-├── src/
-│   ├── App.tsx                   # Router, protected routes, providers
-│   ├── main.tsx                  # React entrypoint
-│   ├── index.css                 # Tailwind import và global styles
-│   ├── assets/                   # Local images
-│   ├── components/               # Shared UI components
-│   ├── features/                 # Feature modules + hooks
-│   │   ├── assignments/
-│   │   ├── authentication/
-│   │   ├── classes/
-│   │   ├── dashboard/
-│   │   ├── profile/
-│   │   ├── results/
-│   │   ├── schedules/
-│   │   ├── student/
-│   │   └── students/
-│   ├── hooks/                    # Shared hooks
-│   ├── pages/
-│   │   ├── student/              # Student route pages
-│   │   └── teacher/              # Teacher route pages
-│   ├── services/                 # Supabase API layer
-│   ├── types/                    # TypeScript domain types
-│   └── utils/                    # Domain helpers
-├── supabase/
-│   └── migrations/               # SQL migrations for student workflow/RLS
-├── package.json
-├── vite.config.ts
-├── tsconfig.json
-├── eslint.config.js
-└── vercel.json
-```
-
-### Các nhóm file quan trọng
-
-- `src/App.tsx`: khai báo tất cả route, protected layout, redirect route cũ.
-- `src/services/supabase.ts`: tạo Supabase client từ biến môi trường.
-- `src/services/apiAuth.ts`: auth teacher/student, Google OAuth, current user/profile.
-- `src/services/apiClasses.ts`: CRUD lớp học và upload thumbnail.
-- `src/services/apiAssignments.ts`: CRUD assignment và publish/archive workflow.
-- `src/services/apiStudentPortal.ts`: student classes, assignments, schedules, submissions, profile.
-- `src/services/apiResults.ts`: teacher results và grading.
-- `src/services/apiCalendars.ts`: teacher schedule.
-- `src/services/apiStudents.ts`: student search/list cho teacher.
-- `src/services/apiClassStudents.ts`: thêm/xóa học sinh khỏi lớp.
-- `src/types/*.ts`: domain types cho classes, students, assignments, results, schedules.
-
-## Routes
+## Routes (frontend)
 
 ### Public Routes
 
@@ -227,11 +321,11 @@ Classora là một Single Page Application được xây dựng bằng React, Ty
 | `/` | Chọn vai trò teacher/student |
 | `/teacher/login` | Teacher login |
 | `/teacher/signup` | Teacher signup |
-| `/teacher/complete-signup` | Hoàn tất Google signup cho teacher |
+| `/teacher/complete-signup` | Link cũ, tự chuyển về `/teacher/auth/callback` |
 | `/teacher/auth/callback` | Google OAuth callback cho teacher |
 | `/student/login` | Student login |
 | `/student/signup` | Student signup |
-| `/student/complete-signup` | Hoàn tất Google signup cho student |
+| `/student/complete-signup` | Link cũ, tự chuyển về `/student/auth/callback` |
 | `/student/auth/callback` | Google OAuth callback cho student |
 | `*` | Page not found |
 
@@ -245,11 +339,12 @@ Các route này được bọc bởi `ProtectRoute` và `AppLayout`.
 | `/teacher/analytics` | Analytics |
 | `/teacher/account` | Account |
 | `/teacher/classes` | Danh sách lớp |
-| `/teacher/classes/:classId` | Chi tiết lớp |
+| `/teacher/classes/:classId` | Chi tiết lớp: tab Overview, Schedule (lịch cố định), Attendance, Tuition |
 | `/teacher/students` | Danh sách học sinh của giáo viên |
 | `/teacher/assignments` | Danh sách assignments |
 | `/teacher/assignments/:assignmentId` | Chi tiết assignment và results |
-| `/teacher/profile` | Profile giáo viên |
+| `/teacher/tuition` | Hoá đơn học phí, thanh toán, doanh thu |
+| `/teacher/profile` | Profile giáo viên (kèm tài khoản ngân hàng cho VietQR) |
 
 ### Student Protected Routes
 
@@ -265,515 +360,10 @@ Các route này được bọc bởi `ProtectStudentRoute` và `StudentLayout`.
 | `/student/assignments` | Danh sách assignment đã publish |
 | `/student/assignments/:assignmentId` | Làm bài/xem bài |
 | `/student/results` | Kết quả và feedback |
+| `/student/tuition` | Hoá đơn học phí và mã VietQR |
 | `/student/profile` | Profile học sinh |
 
 ### Legacy Redirects
 
 Các route cũ như `/login`, `/signup`, `/dashboard`, `/classes`, `/assignments` được redirect về route teacher tương ứng để giữ tương thích sau khi tách teacher/student portal.
 
-## Luồng Nghiệp Vụ
-
-### Teacher signup bằng email/password
-
-1. Teacher nhập full name, email, password.
-2. `apiAuth.signUpTeacher` gọi `supabase.auth.signUp`.
-3. Sau khi user được tạo, app insert profile vào bảng `teachers`.
-4. Teacher dùng protected routes sau khi đăng nhập.
-
-### Teacher signup bằng Google
-
-1. App gọi Google OAuth với redirect `/teacher/complete-signup`.
-2. Teacher đặt password nếu cần.
-3. App upsert profile vào bảng `teachers` theo `auth_user_id`.
-
-### Student signup/login
-
-1. Student đăng ký bằng email/password hoặc Google OAuth.
-2. Với Google OAuth, app redirect về `/student/complete-signup` để student tạo password cho app.
-3. Sau khi hoàn tất password, app tạo hoặc liên kết profile trong bảng `students`.
-4. Email được normalize về lowercase.
-5. Nếu email đã có student record nhưng chưa có `auth_user_id`, app cập nhật record đó.
-6. Nếu current user là teacher, app không cho đăng nhập vào student portal.
-
-### Class workflow
-
-1. Teacher tạo lớp với tên lớp, ngày bắt đầu/kết thúc, room, max students và thumbnail.
-2. Thumbnail được upload vào Supabase Storage bucket `thumbnails`.
-3. App tạo class với `teacher_id`, `class_code`, `thumbnail`.
-4. `getClasses` tự tính lại status lớp bằng `getClassStatus`.
-5. Student có thể join lớp bằng `class_code` nếu lớp không bị archive.
-
-### Assignment workflow
-
-1. Teacher tạo assignment cho một class.
-2. Assignment có type `mcq`, `essay`, hoặc `mixed`.
-3. Questions lưu trong cột JSON `questions`.
-4. Assignment có thể ở trạng thái `draft`, `published`, `archived`.
-5. Student chỉ nhìn thấy assignment có status `published` trong lớp đã join active.
-6. Student nộp answers vào bảng `results`.
-7. Nếu nộp sau due date, status là `late`; nếu đúng hạn, status là `pending`.
-8. Teacher chấm điểm, lưu score/feedback và chuyển result sang `graded`.
-
-### Results workflow
-
-Teacher view assignment detail sẽ thấy:
-
-- Học sinh đã nộp bài.
-- Học sinh chưa nộp bài.
-- Học sinh quá hạn chưa nộp (`missing`).
-- Học sinh nộp trễ (`late`).
-- Học sinh đã chấm (`graded`).
-
-Các row chưa có record thật trong `results` được app tạo dưới dạng virtual row để UI vẫn hiển thị đủ roster của lớp.
-
-## Supabase Và Dữ Liệu
-
-### Environment variables
-
-Tạo file `.env` hoặc `.env.local` ở root:
-
-```bash
-VITE_SUPABASE_URL=https://<your-project>.supabase.co
-VITE_SUPABASE_ANON_KEY=<public-anon-key>
-```
-
-Supabase client nằm tại `src/services/supabase.ts`.
-
-### Auth providers
-
-Trong Supabase Dashboard:
-
-1. Bật Email authentication.
-2. Bật Google OAuth nếu dùng đăng nhập Google.
-3. Thêm redirect URLs phù hợp:
-
-```text
-http://localhost:5173/teacher/auth/callback
-http://localhost:5173/teacher/complete-signup
-http://localhost:5173/student/auth/callback
-http://localhost:5173/student/complete-signup
-https://classora-teacher.vercel.app/teacher/auth/callback
-https://classora-teacher.vercel.app/teacher/complete-signup
-https://classora-teacher.vercel.app/student/auth/callback
-https://classora-teacher.vercel.app/student/complete-signup
-```
-
-### Storage
-
-Tạo bucket:
-
-```text
-thumbnails
-```
-
-Bucket này dùng để lưu ảnh thumbnail của lớp học. Code đang tạo public URL theo format:
-
-```text
-<VITE_SUPABASE_URL>/storage/v1/object/public/thumbnails/<file-name>
-```
-
-Vì vậy bucket cần có public read policy hoặc cấu hình public nếu muốn ảnh hiển thị trực tiếp.
-
-### Bảng dữ liệu tối thiểu
-
-Frontend hiện kỳ vọng các bảng sau:
-
-| Table | Mục đích |
-| --- | --- |
-| `teachers` | Profile giáo viên, liên kết với `auth.users` qua `auth_user_id` |
-| `students` | Profile học sinh, liên kết với `auth.users` qua `auth_user_id` |
-| `classes` | Thông tin lớp học, mã lớp, teacher owner, ngày học, thumbnail |
-| `class_students` | Bảng join giữa classes và students |
-| `assignments` | Bài tập, câu hỏi JSON, trạng thái publish/draft/archive |
-| `results` | Bài nộp, answers JSON, điểm, feedback, trạng thái |
-| `calendars` | Lịch học theo lớp và teacher |
-
-### Fields chính theo code
-
-#### `teachers`
-
-- `id`
-- `auth_user_id`
-- `full_name`
-- `email`
-- `avatar_url`
-- `google_id`
-- `status`
-
-#### `students`
-
-- `id`
-- `created_at`
-- `auth_user_id`
-- `full_name`
-- `email`
-- `avatar_url`
-- `google_id`
-- `date_of_birth`
-- `status`
-
-Student status dùng trong app:
-
-```text
-active | inactive | graduated | banned
-```
-
-#### `classes`
-
-- `id`
-- `created_at`
-- `teacher_id`
-- `class_name`
-- `class_code`
-- `description`
-- `max_students`
-- `room`
-- `thumbnail`
-- `start_date`
-- `end_date`
-- `status`
-
-Class status:
-
-```text
-active | inactive | completed | archived
-```
-
-#### `class_students`
-
-- `id`
-- `created_at`
-- `class_id`
-- `student_id`
-- `status`
-
-#### `assignments`
-
-- `id`
-- `created_at`
-- `class_id`
-- `teacher_id`
-- `title`
-- `description`
-- `type`
-- `total_score`
-- `due_date`
-- `allow_late_submit`
-- `published_at`
-- `status`
-- `questions`
-
-Assignment type:
-
-```text
-mcq | essay | mixed
-```
-
-Assignment status:
-
-```text
-draft | published | archived
-```
-
-Question shape:
-
-```ts
-{
-  id: string;
-  order: number;
-  type: "mcq" | "essay";
-  questionText: string;
-  points: number;
-  options?: string[];
-  correctAnswer?: number;
-}
-```
-
-#### `results`
-
-- `id`
-- `created_at`
-- `assignment_id`
-- `student_id`
-- `score`
-- `feedback`
-- `submitted_at`
-- `status`
-- `answers`
-
-Result status:
-
-```text
-pending | late | missing | graded
-```
-
-Answer shape:
-
-```ts
-{
-  questionId: string;
-  type: "mcq" | "essay";
-  selectedOption?: number;
-  text?: string;
-  score?: number;
-}
-```
-
-#### `calendars`
-
-- `id`
-- `created_at`
-- `teacher_id`
-- `class_id`
-- `title`
-- `note`
-- `teaching_date`
-- `start_time`
-- `end_time`
-- `location`
-- `status`
-
-Schedule status:
-
-```text
-scheduled | completed | cancelled
-```
-
-Chạy theo đúng thứ tự trên trong Supabase SQL Editor hoặc bằng Supabase CLI nếu project đã link.
-
-Các migration này bổ sung:
-
-- `students.auth_user_id`
-- `results.answers`
-- unique constraint cho `students.auth_user_id`
-- unique index `results(assignment_id, student_id)`
-- nullable grading fields cho `results`
-- `class_students.created_at`
-- RLS policies cho student portal
-- RLS policies cho teacher grading
-- Policy cho student đọc schedules/classes/teacher names
-
-### Ràng buộc quan trọng
-
-- `students.auth_user_id` nên unique để upsert/link profile ổn định.
-- `results(assignment_id, student_id)` cần unique để student submit bằng `upsert`.
-- `results.score`, `results.feedback`, `results.submitted_at` phải cho phép `null` trước khi teacher chấm.
-- `results.answers` nên có default `[]::jsonb`.
-
-## Cài Đặt Local
-
-### Yêu cầu
-
-- Node.js 18+.
-- npm.
-- Supabase project đã cấu hình Auth, Database, RLS và Storage.
-
-### Cài dependency
-
-```bash
-npm install
-```
-
-### Tạo biến môi trường
-
-```bash
-cp .env.example .env.local
-```
-
-Nếu không có `.env.example`, tự tạo `.env.local`:
-
-```bash
-VITE_SUPABASE_URL=https://<your-project>.supabase.co
-VITE_SUPABASE_ANON_KEY=<public-anon-key>
-```
-
-### Chạy dev server
-
-```bash
-npm run dev
-```
-
-Vite mặc định chạy tại:
-
-```text
-http://localhost:5173
-```
-
-### Build production
-
-```bash
-npm run build
-```
-
-### Preview production build
-
-```bash
-npm run preview
-```
-
-## Scripts
-
-| Script | Mô tả |
-| --- | --- |
-| `npm run dev` | Chạy Vite dev server |
-| `npm run build` | Chạy TypeScript build và Vite production build |
-| `npm run preview` | Preview thư mục `dist` |
-| `npm run lint` | Chạy ESLint |
-
-## Kiểm Thử Thủ Công
-
-### Smoke test
-
-```bash
-npm run build
-npm run lint
-```
-
-### Teacher flow
-
-- Truy cập `/teacher/signup`.
-- Đăng ký teacher bằng email/password.
-- Đăng nhập `/teacher/login`.
-- Tạo class mới có thumbnail.
-- Kiểm tra class xuất hiện ở `/teacher/classes`.
-- Mở class detail.
-- Tìm student bằng email và thêm vào class.
-- Tạo assignment dạng MCQ.
-- Publish assignment.
-- Mở assignment detail và kiểm tra danh sách result rows.
-- Chấm một submission, nhập score và feedback.
-- Tạo schedule cho class.
-- Đổi schedule status.
-
-### Student flow
-
-- Truy cập `/student/signup`.
-- Đăng ký student.
-- Đăng nhập `/student/login`.
-- Join class bằng `class_code`.
-- Kiểm tra class xuất hiện ở `/student/classes`.
-- Kiểm tra schedule ở `/student/schedules`.
-- Mở `/student/assignments`.
-- Làm bài và submit.
-- Mở `/student/results` để xem trạng thái.
-- Sau khi teacher chấm, kiểm tra score và feedback.
-
-### OAuth flow
-
-- Bật Google provider trong Supabase.
-- Cấu hình redirect URLs.
-- Test teacher Google login/signup.
-- Test student Google login/signup.
-- Xác nhận teacher account không đăng nhập được student portal.
-
-## Deploy
-
-### Vercel
-
-Thiết lập project:
-
-- Framework preset: Vite.
-- Build command: `npm run build`.
-- Output directory: `dist`.
-- Install command: `npm install`.
-
-Environment variables trên Vercel:
-
-```bash
-VITE_SUPABASE_URL=https://<your-project>.supabase.co
-VITE_SUPABASE_ANON_KEY=<public-anon-key>
-```
-
-Vì app dùng React Router client-side routes, `vercel.json` cần rewrite mọi route về `index.html`.
-
-### Supabase production checklist
-
-- Auth email enabled.
-- Google provider enabled nếu dùng OAuth.
-- Redirect URLs production đã thêm.
-- Database tables đầy đủ.
-- RLS enabled và policies đúng.
-- Bucket `thumbnails` tồn tại.
-- Public read policy cho thumbnails nếu dùng public image URLs.
-
-## Troubleshooting
-
-### `Supabase URL/Anon key is missing`
-
-Kiểm tra `.env.local` có:
-
-```bash
-VITE_SUPABASE_URL=...
-VITE_SUPABASE_ANON_KEY=...
-```
-
-Sau khi sửa env, restart dev server.
-
-### Google OAuth redirect sai
-
-Kiểm tra redirect URLs trong Supabase Dashboard. Route teacher và student dùng callback khác nhau:
-
-```text
-/teacher/auth/callback
-/teacher/complete-signup
-/student/auth/callback
-/student/complete-signup
-```
-
-### Student không join được class
-
-Kiểm tra:
-
-- `class_code` đúng và được normalize uppercase.
-- Class không ở status `archived`.
-- Student chưa join class đó.
-- RLS policy cho `classes` và `class_students` đã chạy.
-
-### Student không thấy assignment
-
-Kiểm tra:
-
-- Assignment status là `published`.
-- Student đã join class với status `active`.
-- RLS policy `assignments_select_published_for_enrolled_students` đã chạy.
-
-### Student submit bị lỗi conflict
-
-Kiểm tra unique index:
-
-```sql
-create unique index if not exists results_assignment_student_unique
-  on public.results (assignment_id, student_id);
-```
-
-### Teacher không thấy results
-
-Kiểm tra:
-
-- Assignment thuộc teacher hiện tại.
-- Teacher profile có `auth_user_id` đúng.
-- RLS policies `results_select_for_assignment_teachers` và `results_update_for_assignment_teachers` đã chạy.
-
-### Thumbnail không hiển thị
-
-Kiểm tra:
-
-- Bucket `thumbnails` tồn tại.
-- Upload không bị lỗi.
-- Bucket/policy cho phép public read.
-- URL trong DB đúng format public Supabase Storage URL.
-
-### Build báo warning chunk lớn
-
-Vite có thể báo một số chunk lớn hơn 500 kB sau minify. Đây là warning, không phải lỗi build. Có thể xử lý sau bằng dynamic import/code splitting nếu cần tối ưu performance.
-
-## Ghi Chú Phát Triển
-
-- Ưu tiên thêm logic gọi Supabase trong `src/services`.
-- Hooks dùng TanStack Query đặt trong `src/features/<domain>`.
-- Types domain đặt trong `src/types`.
-- UI shared component đặt trong `src/components`.
-- Teacher routes nằm trong `src/pages/teacher`.
-- Student routes nằm trong `src/pages/student`.
-- Khi thêm bảng/cột mới, nên thêm migration SQL vào `supabase/migrations`.
-- Khi thêm protected route mới, cập nhật `src/App.tsx` và route guard phù hợp.
